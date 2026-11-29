@@ -43,6 +43,6 @@
   <p class="legal-links"><a href="terms.html">Terms and Conditions</a> · <a href="privacy.html">Privacy Policy</a> · <a href="returns.html">Refunds and Cancellations</a></p>
   <p>&copy; 2026 Bremoh Beauty Glow. All rights reserved.</p>
 </div></footer>
-<script>if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("sw.js")); }</script>
+<script>(function(){if(!("serviceWorker" in navigator))return;var hadController=!!navigator.serviceWorker.controller,reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(hadController&&!reloaded){reloaded=true;location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){r.update();}).catch(function(){});});})();</script>
 </body>
 </html>
