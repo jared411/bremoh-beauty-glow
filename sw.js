@@ -1,6 +1,6 @@
 // Bremoh: installs the app, keeps a saved copy for slow or no connection.
 // Live data (/api) is never saved, and the app never sticks on the splash logo.
-const CACHE = "bremoh-v3";
+const CACHE = "bremoh-v4";
 const SHELL = ["index.html", "css/style.css", "js/config.js", "js/app.js", "assets/logo-bremoh.webp", "assets/icon-192.png", "assets/icon-512.png"];
 
 self.addEventListener("install", (event) => {
