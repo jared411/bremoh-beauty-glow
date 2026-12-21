@@ -8,9 +8,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="icon" type="image/png" href="assets/logo-bremoh.png">
+<link rel="icon" type="image/png" href="assets/favicon-128.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://njknqytgefgmgjljlgwe.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bremoh">
 <meta name="theme-color" content="#1a1019">
@@ -23,7 +25,7 @@
 <!-- Hero design. The text and logo are part of the image; the transparent
      links on top make the logo, menu, WhatsApp icon and button work. -->
 <section class="brand-hero" id="top">
-  <img src="assets/hero.jpg" width="1145" height="1374" alt="Bremoh Beauty Glow. Professional nails, makeup and lashes, brought to your doorstep in Nairobi. Your beauty. Your glow. Our passion.">
+  <img src="assets/hero.webp" width="900" height="1080" fetchpriority="high" alt="Bremoh Beauty Glow. Professional nails, makeup and lashes, brought to your doorstep in Nairobi. Your beauty. Your glow. Our passion.">
   <a class="hs hs-logo" href="#top" aria-label="Bremoh Beauty Glow, back to top"></a>
   <a class="hs hs-home" href="#top" aria-label="Home"></a>
   <a class="hs hs-services" href="#services" aria-label="Services"></a>
@@ -49,7 +51,7 @@
     <h2 class="section-title">Our Work</h2>
     <p class="section-sub">A glimpse of the Bremoh glow</p>
     <div id="gallery-grid" class="gallery-collage">
-        <img src="assets/gallery-collage.jpg" alt="Bremoh Beauty Glow work: bridal makeup, gel nails, lashes, pedicure and glam portraits" loading="lazy" width="1636" height="812">
+        <img src="assets/gallery-collage.webp" alt="Bremoh Beauty Glow work: bridal makeup, gel nails, lashes, pedicure and glam portraits" loading="lazy" width="1636" height="812">
     </div>
   </div>
 </section>
@@ -101,15 +103,15 @@
 </nav>
 
 <footer><div class="container">
-  <img src="assets/logo-bremoh.png" alt="Bremoh Beauty Glow logo" width="110" height="110" loading="lazy" style="display:block;margin:0 auto 14px">
+  <img src="assets/logo-bremoh.webp" alt="Bremoh Beauty Glow logo" width="110" height="110" loading="lazy" style="display:block;margin:0 auto 14px">
   <p class="legal-links" style="margin-bottom:12px"><a href="terms.html" style="color:var(--lilac)">Terms and Conditions</a> · <a href="privacy.html" style="color:var(--lilac)">Privacy Policy</a> · <a href="returns.html" style="color:var(--lilac)">Refunds and Cancellations</a></p>
   &copy; <span id="yr"></span> Bremoh Beauty Glow. All rights reserved.
 </div></footer>
 <a id="wa-float" class="wa" target="_blank" rel="noopener" aria-label="WhatsApp">&#9742;</a>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/config.js"></script>
-<script src="js/app.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="js/config.js"></script>
+<script defer src="js/app.js"></script>
 <script>(function(){if(!("serviceWorker" in navigator))return;var hadController=!!navigator.serviceWorker.controller,reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(hadController&&!reloaded){reloaded=true;location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){r.update();}).catch(function(){});});})();</script>
 </body>
 </html>
