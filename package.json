@@ -5,6 +5,7 @@
   "description": "Bremoh Beauty Glow site, backed by Neon Postgres",
   "scripts": {},
   "dependencies": {
-    "@neondatabase/serverless": "^1.0.0"
+    "@neondatabase/serverless": "^1.0.0",
+    "@vercel/blob": "^3.0.1"
   }
 }

@@ -1,6 +1,7 @@
 // Admin API: lists, adds, edits, deletes and status changes. Every call needs the admin cookie.
 const crypto = require("crypto");
-const { db, isAdmin, writeFile, send, fail } = require("./_lib");
+const { put } = require("@vercel/blob");
+const { db, isAdmin, send, fail } = require("./_lib");
 const { clean, isUuid } = require("./validate");
 
 const BOOKING_STATUS = ["pending", "confirmed", "completed", "cancelled"];
@@ -54,9 +55,10 @@ async function upload(res, b) {
   else if (data.startsWith("UklGR")) ext = "webp";
   if (!ext) throw bad("Please upload a JPG, PNG or WebP photo.");
   const name = `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.${ext}`;
-  const path = `assets/uploads/${name}`;
-  await writeFile(path, data, `Add photo ${name}`);
-  return send(res, 201, { path });
+  // Saved to Vercel Blob (public). Shows on the site straight away, no rebuild.
+  const type = ext === "jpg" ? "image/jpeg" : ext === "png" ? "image/png" : "image/webp";
+  const blob = await put(`photos/${name}`, Buffer.from(data, "base64"), { access: "public", contentType: type });
+  return send(res, 201, { path: blob.url });
 }
 
 module.exports = async function handler(req, res) {
