@@ -130,3 +130,8 @@ td a{color:var(--lilac)}
 /* Gallery collage: one picture */
 .gallery-collage img{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--line)}
 
+
+/* Smaller banner: the whole picture, shown at a comfortable size.
+   The clickable areas sit on the picture, so they shrink with it. */
+@media (max-width:699px){ .brand-hero{width:76%;margin:0 auto;border-radius:16px} }
+@media (min-width:700px){ .brand-hero{width:58%;margin:0 auto;border-radius:16px} }
