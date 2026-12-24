@@ -4,7 +4,7 @@ module.exports = async function handler(req, res) {
   try {
     if (req.method !== "GET") return send(res, 405, { error: "Method not allowed" });
     const rows = await db()`select id, image_url, caption from gallery order by created_at, id`;
-    return send(res, 200, rows);
+    return send(res, 200, rows, {"Cache-Control": "public, s-maxage=60, stale-while-revalidate=300"});
   } catch (err) {
     return fail(res, err);
   }
