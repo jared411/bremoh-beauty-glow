@@ -163,3 +163,7 @@ td a{color:var(--lilac)}
   .hero-phone{display:none}
   .hero-desk{display:block}
 }
+
+/* Phone banner: keep the picture's proportions (it was stretched after the desktop change) */
+.hero-phone{position:relative}
+.hero-phone>img{width:100%;height:auto;display:block}
