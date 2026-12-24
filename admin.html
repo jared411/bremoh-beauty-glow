@@ -21,7 +21,6 @@
   <h2 style="margin-bottom:6px">Admin Login</h2>
   <p style="color:var(--muted);font-size:.9rem">Bremoh Beauty Glow</p>
   <form id="login-form">
-    <label for="l-email">Email</label><input id="l-email" type="email" required>
     <label for="l-pass">Password</label><input id="l-pass" type="password" required>
     <button class="btn" style="width:100%;margin-top:18px">Sign in</button>
     <div id="login-msg" class="msg"></div>
@@ -65,6 +64,7 @@
       <form id="service-form" class="panel" style="margin-bottom:24px;max-width:none">
         <h3 id="sf-title">Add service</h3>
         <input type="hidden" id="sf-id">
+        <input type="hidden" id="sf-image-url">
         <div class="row">
           <div><label>Name</label><input id="sf-name" required></div>
           <div><label>Price</label><input id="sf-price" type="number" min="0" step="0.01" required></div>
@@ -104,6 +104,7 @@
       <form id="product-form" class="panel" style="margin-bottom:24px;max-width:none">
         <h3 id="pf-title">Add product</h3>
         <input type="hidden" id="pf-id">
+        <input type="hidden" id="pf-image-url">
         <div class="row">
           <div><label>Name</label><input id="pf-name" required></div>
           <div><label>Price</label><input id="pf-price" type="number" min="0" step="0.01" required></div>
@@ -143,7 +144,6 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js"></script>
 <script src="js/admin.js"></script>
 <script>(function(){if(!("serviceWorker" in navigator))return;var hadController=!!navigator.serviceWorker.controller,reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(hadController&&!reloaded){reloaded=true;location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){r.update();}).catch(function(){});});})();</script>

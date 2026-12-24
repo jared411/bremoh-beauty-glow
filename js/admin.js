@@ -1,267 +1,327 @@
 (function () {
-  const C = window.BBG_CONFIG;
+  const C = window.BBG_CONFIG || {};
   const $ = (id) => document.getElementById(id);
+  const money = (n) => `${C.CURRENCY || "KSh"} ${Number(n).toLocaleString()}`;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const money = (n) => `${C.CURRENCY} ${Number(n).toLocaleString()}`;
-  const flash = (el, ok, text) => { el.className = "msg " + (ok ? "ok" : "err"); el.textContent = text; };
+  const when = (d) => new Date(d).toLocaleString();
 
-  const db = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-  let servicesCache = [];
-
-  // ---------- Auth ----------
-  async function checkSession() {
-    const { data: { session } } = await db.auth.getSession();
-    if (!session) return showLogin();
-    const { data } = await db.from("admins").select("user_id").eq("user_id", session.user.id).maybeSingle();
-    if (!data) {
-      await db.auth.signOut();
-      flash($("login-msg"), false, "This account is not an admin.");
-      return showLogin();
-    }
-    $("login").classList.add("hidden");
-    $("dash").classList.remove("hidden");
-    loadAll();
+  // Calls the API. Sends the admin cookie automatically (same site).
+  async function api(path, opts = {}) {
+    const r = await fetch(path, {
+      method: opts.method || "GET",
+      headers: opts.body ? { "Content-Type": "application/json" } : {},
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      credentials: "same-origin",
+    });
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* empty reply */ }
+    if (r.status === 401 && path !== "/api/login") showLogin();
+    if (!r.ok) throw new Error((data && data.error) || "Something went wrong. Please try again.");
+    return data;
   }
-  function showLogin() { $("login").classList.remove("hidden"); $("dash").classList.add("hidden"); }
+
+  function setMsg(el, ok, text) {
+    el.className = "msg " + (ok ? "ok" : "err");
+    el.textContent = text;
+  }
+
+  // ----- Sign in / out -----
+  function showDash() { $("login").classList.add("hidden"); $("dash").classList.remove("hidden"); loadTab(activeTab()); }
+  function showLogin() { $("dash").classList.add("hidden"); $("login").classList.remove("hidden"); }
 
   $("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const { error } = await db.auth.signInWithPassword({ email: $("l-email").value, password: $("l-pass").value });
-    if (error) return flash($("login-msg"), false, "Invalid email or password.");
-    checkSession();
+    const msg = $("login-msg");
+    msg.className = "msg";
+    try {
+      await api("/api/login", { method: "POST", body: { password: $("l-pass").value } });
+      $("l-pass").value = "";
+      showDash();
+    } catch (err) {
+      setMsg(msg, false, err.message);
+    }
   });
-  $("logout").addEventListener("click", async () => { await db.auth.signOut(); showLogin(); });
 
-  // ---------- Tabs ----------
-  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
-    document.querySelectorAll(".tabs button").forEach((x) => x.classList.remove("active"));
-    b.classList.add("active");
-    ["bookings", "services", "gallery", "products", "orders"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
-  }));
+  $("logout").addEventListener("click", async () => {
+    try { await api("/api/logout", { method: "POST" }); } catch (e) { /* ignore */ }
+    showLogin();
+  });
 
-  function loadAll() { loadServices().then(loadBookings); loadGallery(); loadProducts(); loadOrders(); }
-
-  // ---------- Image upload ----------
-  async function uploadImage(file) {
-    const ext = file.name.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g, "");
-    const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error } = await db.storage.from(C.BUCKET).upload(path, file, { contentType: file.type });
-    if (error) throw error;
-    return db.storage.from(C.BUCKET).getPublicUrl(path).data.publicUrl;
+  // ----- Tabs -----
+  function activeTab() {
+    const b = document.querySelector(".tabs button.active");
+    return b ? b.dataset.tab : "bookings";
+  }
+  document.querySelectorAll(".tabs button").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
+      document.querySelectorAll("[id^='tab-']").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + b.dataset.tab));
+      loadTab(b.dataset.tab);
+    });
+  });
+  function loadTab(name) {
+    if (name === "bookings") loadBookings();
+    if (name === "services") loadServices();
+    if (name === "gallery") loadGallery();
+    if (name === "products") loadProducts();
+    if (name === "orders") loadOrders();
   }
 
-  // ---------- Bookings ----------
+  // ----- Photos: resized in the browser, then saved to the site -----
+  function fileToJpegBase64(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const max = 1400;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not read that photo. Try another.")); };
+      img.src = url;
+    });
+  }
+  async function uploadPhoto(file) {
+    const data = await fileToJpegBase64(file);
+    const r = await api("/api/manage?type=upload", { method: "POST", body: { data } });
+    return r.path;
+  }
+  const thumb = (src, alt) => src ? `<img src="${esc(src)}" alt="${esc(alt)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px">` : "";
+
+  // ----- Bookings -----
   async function loadBookings() {
-    let q = db.from("bookings").select("*").order("booking_date", { ascending: false }).order("booking_time", { ascending: false });
-    if ($("status-filter").value) q = q.eq("status", $("status-filter").value);
-    const { data, error } = await q;
+    const st = $("status-filter").value;
     const body = $("bookings-body");
-    if (error) { body.innerHTML = '<tr><td colspan="5">Could not load bookings.</td></tr>'; return; }
-    if (!data.length) { body.innerHTML = '<tr><td colspan="5">No bookings yet.</td></tr>'; return; }
-    const sName = (id) => (servicesCache.find((s) => s.id === id) || {}).name || "-";
-    body.innerHTML = data.map((b) => `
-      <tr>
-        <td>${esc(b.booking_date)}<br>${esc(String(b.booking_time).slice(0, 5))}</td>
-        <td><strong>${esc(b.customer_name)}</strong><br>
-            <a href="tel:${esc(b.phone)}">${esc(b.phone)}</a>${b.email ? `<br>${esc(b.email)}` : ""}
-            ${b.notes ? `<br><em>${esc(b.notes)}</em>` : ""}</td>
-        <td>${esc(sName(b.service_id))}</td>
-        <td><span class="badge ${esc(b.status)}">${esc(b.status)}</span></td>
-        <td><div class="actions-cell">
-          ${["confirmed", "completed", "cancelled"].filter((s) => s !== b.status).map((s) =>
-            `<button class="btn small outline" data-status="${s}" data-id="${b.id}">${s}</button>`).join("")}
-          <button class="btn small danger" data-del="${b.id}">Delete</button>
-        </div></td>
-      </tr>`).join("");
+    try {
+      const rows = await api("/api/manage?type=bookings" + (st ? "&status=" + encodeURIComponent(st) : ""));
+      if (!rows.length) { body.innerHTML = '<tr><td colspan="5">No bookings yet.</td></tr>'; return; }
+      body.innerHTML = rows.map((r) => `
+        <tr>
+          <td>${esc(r.booking_date)} ${esc(String(r.booking_time).slice(0, 5))}</td>
+          <td>${esc(r.customer_name)}<br><small>${esc(r.phone)}${r.email ? " · " + esc(r.email) : ""}</small></td>
+          <td>${esc(r.service_name || "-")}${r.notes ? `<br><small>${esc(r.notes)}</small>` : ""}</td>
+          <td>${statusSelect("bookings", r.id, r.status, ["pending", "confirmed", "completed", "cancelled"])}</td>
+          <td></td>
+        </tr>`).join("");
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="5">${esc(err.message)}</td></tr>`;
+    }
   }
-  $("bookings-body").addEventListener("click", async (e) => {
+  function statusSelect(type, id, current, options) {
+    return `<select data-status-type="${type}" data-id="${esc(id)}" style="width:auto">${options.map((o) =>
+      `<option ${o === current ? "selected" : ""}>${o}</option>`).join("")}</select>`;
+  }
+  document.addEventListener("change", async (e) => {
     const t = e.target;
-    if (t.dataset.status) {
-      await db.from("bookings").update({ status: t.dataset.status }).eq("id", t.dataset.id);
-      loadBookings();
-    } else if (t.dataset.del && confirm("Delete this booking?")) {
-      await db.from("bookings").delete().eq("id", t.dataset.del);
-      loadBookings();
+    if (!t.dataset.statusType) return;
+    try {
+      await api(`/api/manage?type=${t.dataset.statusType}&id=${t.dataset.id}`, { method: "PATCH", body: { status: t.value } });
+    } catch (err) {
+      alert(err.message);
+      loadTab(t.dataset.statusType);
     }
   });
-  $("status-filter").addEventListener("change", loadBookings);
   $("refresh").addEventListener("click", loadBookings);
+  $("status-filter").addEventListener("change", loadBookings);
 
-  // ---------- Services ----------
+  // ----- Services -----
   async function loadServices() {
-    const { data } = await db.from("services").select("*").order("created_at");
-    servicesCache = data || [];
-    $("services-body").innerHTML = servicesCache.map((s) => `
-      <tr>
-        <td><strong>${esc(s.name)}</strong><br><small>${esc(s.description || "")}</small></td>
-        <td>${money(s.price)}</td><td>${s.duration_minutes} min</td>
-        <td>${s.active ? "Yes" : "No"}</td>
-        <td><div class="actions-cell">
-          <button class="btn small outline" data-edit="${s.id}">Edit</button>
-          <button class="btn small danger" data-sdel="${s.id}">Delete</button>
-        </div></td>
-      </tr>`).join("") || '<tr><td colspan="5">No services yet.</td></tr>';
-  }
-  function resetServiceForm() {
-    $("service-form").reset();
-    $("sf-id").value = ""; $("sf-title").textContent = "Add service"; $("sf-cancel").classList.add("hidden");
-  }
-  $("sf-cancel").addEventListener("click", resetServiceForm);
-  $("services-body").addEventListener("click", async (e) => {
-    const t = e.target;
-    if (t.dataset.edit) {
-      const s = servicesCache.find((x) => x.id === t.dataset.edit);
-      $("sf-id").value = s.id; $("sf-name").value = s.name; $("sf-price").value = s.price;
-      $("sf-duration").value = s.duration_minutes; $("sf-desc").value = s.description || "";
-      $("sf-active").checked = s.active; $("sf-title").textContent = "Edit service";
-      $("sf-cancel").classList.remove("hidden"); window.scrollTo({ top: 0, behavior: "smooth" });
-    } else if (t.dataset.sdel && confirm("Delete this service? Existing bookings keep their record.")) {
-      await db.from("services").delete().eq("id", t.dataset.sdel);
-      loadServices();
+    const body = $("services-body");
+    try {
+      const rows = await api("/api/manage?type=services");
+      body.innerHTML = rows.length ? rows.map((s) => `
+        <tr>
+          <td>${thumb(s.image_url, s.name)} ${esc(s.name)}</td>
+          <td>${money(s.price)}</td>
+          <td>${s.duration_minutes} min</td>
+          <td>${s.active ? "Yes" : "No"}</td>
+          <td><button class="btn small outline" data-edit-service="${esc(s.id)}">Edit</button>
+              <button class="btn small outline" data-del="services" data-id="${esc(s.id)}">Delete</button></td>
+        </tr>`).join("") : '<tr><td colspan="5">No services yet.</td></tr>';
+      window._services = rows;
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="5">${esc(err.message)}</td></tr>`;
     }
+  }
+  function resetService() {
+    $("service-form").reset();
+    $("sf-id").value = ""; $("sf-image-url").value = ""; $("sf-duration").value = "60";
+    $("sf-active").checked = true; $("sf-title").textContent = "Add service";
+    $("sf-cancel").classList.add("hidden");
+  }
+  $("sf-cancel").addEventListener("click", resetService);
+  $("services-body").addEventListener("click", (e) => {
+    const id = e.target.dataset.editService;
+    if (!id) return;
+    const s = (window._services || []).find((x) => x.id === id);
+    if (!s) return;
+    $("sf-id").value = s.id; $("sf-name").value = s.name; $("sf-price").value = s.price;
+    $("sf-duration").value = s.duration_minutes; $("sf-desc").value = s.description || "";
+    $("sf-active").checked = s.active; $("sf-image-url").value = s.image_url || "";
+    $("sf-title").textContent = "Edit service"; $("sf-cancel").classList.remove("hidden");
+    $("service-form").scrollIntoView({ behavior: "smooth" });
   });
   $("service-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const msg = $("sf-msg");
+    const btn = e.target.querySelector("button");
+    btn.disabled = true; msg.className = "msg";
     try {
-      const row = {
-        name: $("sf-name").value.trim(),
-        price: Number($("sf-price").value),
-        duration_minutes: Number($("sf-duration").value),
-        description: $("sf-desc").value.trim(),
-        active: $("sf-active").checked
-      };
+      let image = $("sf-image-url").value;
       const file = $("sf-image").files[0];
-      if (file) row.image_url = await uploadImage(file);
+      if (file) image = await uploadPhoto(file);
+      const body = {
+        name: $("sf-name").value.trim(), price: $("sf-price").value, duration_minutes: $("sf-duration").value,
+        description: $("sf-desc").value.trim(), image_url: image, active: $("sf-active").checked,
+      };
       const id = $("sf-id").value;
-      const { error } = id ? await db.from("services").update(row).eq("id", id) : await db.from("services").insert(row);
-      if (error) throw error;
-      flash(msg, true, "Saved.");
-      resetServiceForm(); loadServices();
-    } catch (err) { flash(msg, false, "Could not save: " + (err.message || "error")); }
+      if (id) await api(`/api/manage?type=services&id=${id}`, { method: "PUT", body });
+      else await api("/api/manage?type=services", { method: "POST", body });
+      const wasEdit = !!id;
+      resetService();
+      setMsg(msg, true, wasEdit ? "Service updated." : "Service added.");
+      loadServices();
+    } catch (err) {
+      setMsg(msg, false, err.message);
+    } finally { btn.disabled = false; }
   });
 
-  // ---------- Gallery ----------
+  // ----- Gallery -----
   async function loadGallery() {
-    const { data } = await db.from("gallery").select("*").order("created_at", { ascending: false });
-    $("gallery-admin").innerHTML = (data || []).map((g) => `
-      <div>
-        <img src="${esc(g.image_url)}" alt="${esc(g.caption || "")}" loading="lazy">
-        <button class="btn small danger" data-gdel="${g.id}" style="margin-top:6px;width:100%">Delete</button>
-      </div>`).join("") || "<p>No photos yet.</p>";
-  }
-  $("gallery-admin").addEventListener("click", async (e) => {
-    if (e.target.dataset.gdel && confirm("Remove this photo?")) {
-      await db.from("gallery").delete().eq("id", e.target.dataset.gdel);
-      loadGallery();
+    const box = $("gallery-admin");
+    try {
+      const rows = await api("/api/manage?type=gallery");
+      box.innerHTML = rows.length ? rows.map((g) => `
+        <div class="card" style="padding:8px">
+          <img src="${esc(g.image_url)}" alt="${esc(g.caption || "")}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px">
+            <small>${esc(g.caption || "")}</small>
+            <button class="btn small outline" data-del="gallery" data-id="${esc(g.id)}">Delete</button>
+          </div>
+        </div>`).join("") : "<p>No photos yet.</p>";
+    } catch (err) {
+      box.innerHTML = `<p>${esc(err.message)}</p>`;
     }
-  });
+  }
   $("gallery-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const msg = $("gf-msg");
+    const btn = e.target.querySelector("button");
+    btn.disabled = true; msg.className = "msg";
     try {
-      const url = await uploadImage($("gf-file").files[0]);
-      const { error } = await db.from("gallery").insert({ image_url: url, caption: $("gf-caption").value.trim() || null });
-      if (error) throw error;
-      flash(msg, true, "Uploaded.");
-      e.target.reset(); loadGallery();
-    } catch (err) { flash(msg, false, "Upload failed: " + (err.message || "error")); }
+      const image = await uploadPhoto($("gf-file").files[0]);
+      await api("/api/manage?type=gallery", { method: "POST", body: { image_url: image, caption: $("gf-caption").value.trim() } });
+      e.target.reset();
+      setMsg(msg, true, "Photo added.");
+      loadGallery();
+    } catch (err) {
+      setMsg(msg, false, err.message);
+    } finally { btn.disabled = false; }
   });
 
-  // ---------- Products ----------
-  let productsCache = [];
+  // ----- Products -----
   async function loadProducts() {
-    const { data, error } = await db.from("products").select("*").order("created_at");
-    if (error) { $("products-body").innerHTML = '<tr><td colspan="5">Shop tables not found. Run supabase/schema_v2.sql.</td></tr>'; return; }
-    productsCache = data || [];
-    $("products-body").innerHTML = productsCache.map((p) => `
-      <tr>
-        <td><strong>${esc(p.name)}</strong><br><small>${esc(p.description || "")}</small></td>
-        <td>${money(p.price)}</td>
-        <td>${p.stock}</td>
-        <td>${p.active ? "Yes" : "No"}</td>
-        <td><div class="actions-cell">
-          <button class="btn small outline" data-pedit="${p.id}">Edit</button>
-          <button class="btn small danger" data-pdel="${p.id}">Delete</button>
-        </div></td>
-      </tr>`).join("") || '<tr><td colspan="5">No products yet.</td></tr>';
-  }
-  function resetProductForm() {
-    $("product-form").reset();
-    $("pf-id").value = ""; $("pf-title").textContent = "Add product"; $("pf-cancel").classList.add("hidden");
-  }
-  $("pf-cancel").addEventListener("click", resetProductForm);
-  $("products-body").addEventListener("click", async (e) => {
-    const t = e.target;
-    if (t.dataset.pedit) {
-      const p = productsCache.find((x) => x.id === t.dataset.pedit);
-      $("pf-id").value = p.id; $("pf-name").value = p.name; $("pf-price").value = p.price;
-      $("pf-stock").value = p.stock; $("pf-desc").value = p.description || "";
-      $("pf-active").checked = p.active; $("pf-title").textContent = "Edit product";
-      $("pf-cancel").classList.remove("hidden"); window.scrollTo({ top: 0, behavior: "smooth" });
-    } else if (t.dataset.pdel && confirm("Delete this product?")) {
-      await db.from("products").delete().eq("id", t.dataset.pdel);
-      loadProducts();
+    const body = $("products-body");
+    try {
+      const rows = await api("/api/manage?type=products");
+      body.innerHTML = rows.length ? rows.map((p) => `
+        <tr>
+          <td>${thumb(p.image_url, p.name)} ${esc(p.name)}</td>
+          <td>${money(p.price)}</td>
+          <td>${p.stock}</td>
+          <td>${p.active ? "Yes" : "No"}</td>
+          <td><button class="btn small outline" data-edit-product="${esc(p.id)}">Edit</button>
+              <button class="btn small outline" data-del="products" data-id="${esc(p.id)}">Delete</button></td>
+        </tr>`).join("") : '<tr><td colspan="5">No products yet.</td></tr>';
+      window._products = rows;
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="5">${esc(err.message)}</td></tr>`;
     }
+  }
+  function resetProduct() {
+    $("product-form").reset();
+    $("pf-id").value = ""; $("pf-image-url").value = ""; $("pf-stock").value = "10";
+    $("pf-active").checked = true; $("pf-title").textContent = "Add product";
+    $("pf-cancel").classList.add("hidden");
+  }
+  $("pf-cancel").addEventListener("click", resetProduct);
+  $("products-body").addEventListener("click", (e) => {
+    const id = e.target.dataset.editProduct;
+    if (!id) return;
+    const p = (window._products || []).find((x) => x.id === id);
+    if (!p) return;
+    $("pf-id").value = p.id; $("pf-name").value = p.name; $("pf-price").value = p.price;
+    $("pf-stock").value = p.stock; $("pf-desc").value = p.description || "";
+    $("pf-active").checked = p.active; $("pf-image-url").value = p.image_url || "";
+    $("pf-title").textContent = "Edit product"; $("pf-cancel").classList.remove("hidden");
+    $("product-form").scrollIntoView({ behavior: "smooth" });
   });
   $("product-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const msg = $("pf-msg");
+    const btn = e.target.querySelector("button");
+    btn.disabled = true; msg.className = "msg";
     try {
-      const row = {
-        name: $("pf-name").value.trim(),
-        price: Number($("pf-price").value),
-        stock: parseInt($("pf-stock").value, 10),
-        description: $("pf-desc").value.trim(),
-        active: $("pf-active").checked
-      };
+      let image = $("pf-image-url").value;
       const file = $("pf-image").files[0];
-      if (file) row.image_url = await uploadImage(file);
+      if (file) image = await uploadPhoto(file);
+      const body = {
+        name: $("pf-name").value.trim(), price: $("pf-price").value, stock: $("pf-stock").value,
+        description: $("pf-desc").value.trim(), image_url: image, active: $("pf-active").checked,
+      };
       const id = $("pf-id").value;
-      const { error } = id ? await db.from("products").update(row).eq("id", id) : await db.from("products").insert(row);
-      if (error) throw error;
-      flash(msg, true, "Saved.");
-      resetProductForm(); loadProducts();
-    } catch (err) { flash(msg, false, "Could not save: " + (err.message || "error")); }
+      if (id) await api(`/api/manage?type=products&id=${id}`, { method: "PUT", body });
+      else await api("/api/manage?type=products", { method: "POST", body });
+      const wasEdit = !!id;
+      resetProduct();
+      setMsg(msg, true, wasEdit ? "Product updated." : "Product added.");
+      loadProducts();
+    } catch (err) {
+      setMsg(msg, false, err.message);
+    } finally { btn.disabled = false; }
   });
 
-  // ---------- Orders ----------
-  async function loadOrders() {
-    let q = db.from("orders").select("*").order("created_at", { ascending: false });
-    if ($("order-filter").value) q = q.eq("status", $("order-filter").value);
-    const { data, error } = await q;
-    const body = $("orders-body");
-    if (error) { body.innerHTML = '<tr><td colspan="6">Shop tables not found. Run supabase/schema_v2.sql.</td></tr>'; return; }
-    if (!data.length) { body.innerHTML = '<tr><td colspan="6">No orders yet.</td></tr>'; return; }
-    const badge = { new: "pending", confirmed: "confirmed", delivered: "completed", cancelled: "cancelled" };
-    body.innerHTML = data.map((o) => `
-      <tr>
-        <td>${esc(new Date(o.created_at).toLocaleString())}</td>
-        <td><strong>${esc(o.customer_name)}</strong><br>
-            <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>${o.email ? `<br>${esc(o.email)}` : ""}<br>
-            <small>${esc(o.address)}</small></td>
-        <td>${(o.items || []).map((i) => `${esc(i.qty)} x ${esc(i.name)}`).join("<br>")}</td>
-        <td>${money(o.total)}</td>
-        <td><span class="badge ${badge[o.status] || ""}">${esc(o.status)}</span></td>
-        <td><div class="actions-cell">
-          ${["confirmed", "delivered", "cancelled"].filter((s) => s !== o.status).map((s) =>
-            `<button class="btn small outline" data-ostatus="${s}" data-id="${o.id}">${s}</button>`).join("")}
-          <button class="btn small danger" data-odel="${o.id}">Delete</button>
-        </div></td>
-      </tr>`).join("");
-  }
-  $("orders-body").addEventListener("click", async (e) => {
+  // Delete buttons for services, products and gallery
+  document.addEventListener("click", async (e) => {
     const t = e.target;
-    if (t.dataset.ostatus) {
-      await db.from("orders").update({ status: t.dataset.ostatus }).eq("id", t.dataset.id);
-      loadOrders();
-    } else if (t.dataset.odel && confirm("Delete this order?")) {
-      await db.from("orders").delete().eq("id", t.dataset.odel);
-      loadOrders();
+    if (!t.dataset.del) return;
+    if (!confirm("Delete this? This cannot be undone.")) return;
+    try {
+      await api(`/api/manage?type=${t.dataset.del}&id=${t.dataset.id}`, { method: "DELETE" });
+      loadTab(t.dataset.del === "gallery" ? "gallery" : t.dataset.del);
+    } catch (err) {
+      alert(err.message);
     }
   });
-  $("order-filter").addEventListener("change", loadOrders);
-  $("order-refresh").addEventListener("click", loadOrders);
 
-  checkSession();
+  // ----- Orders -----
+  async function loadOrders() {
+    const st = $("order-filter").value;
+    const body = $("orders-body");
+    try {
+      const rows = await api("/api/manage?type=orders" + (st ? "&status=" + encodeURIComponent(st) : ""));
+      if (!rows.length) { body.innerHTML = '<tr><td colspan="6">No orders yet.</td></tr>'; return; }
+      body.innerHTML = rows.map((o) => `
+        <tr>
+          <td>${esc(when(o.created_at))}</td>
+          <td>${esc(o.customer_name)}<br><small>${esc(o.phone)}${o.email ? " · " + esc(o.email) : ""}</small><br><small>${esc(o.address)}</small></td>
+          <td>${(o.items || []).map((i) => `${esc(i.name)} × ${esc(i.qty)}`).join("<br>")}</td>
+          <td>${money(o.total)}</td>
+          <td>${statusSelect("orders", o.id, o.status, ["new", "confirmed", "delivered", "cancelled"])}</td>
+          <td></td>
+        </tr>`).join("");
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="6">${esc(err.message)}</td></tr>`;
+    }
+  }
+  $("order-refresh").addEventListener("click", loadOrders);
+  $("order-filter").addEventListener("change", loadOrders);
+
+  // ----- Start -----
+  api("/api/me").then(showDash).catch(showLogin);
 })();
