@@ -130,7 +130,3 @@ td a{color:var(--lilac)}
 /* Gallery collage: one picture */
 .gallery-collage img{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--line)}
 
-/* Recent work: a row of photos that scrolls sideways on phones */
-.recent-strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 0 12px;margin-bottom:24px;-webkit-overflow-scrolling:touch}
-.recent-strip img{flex:0 0 150px;height:150px;object-fit:cover;border-radius:12px;border:1px solid var(--line);scroll-snap-align:start}
-@media (min-width:700px){.recent-strip img{flex-basis:200px;height:200px}}

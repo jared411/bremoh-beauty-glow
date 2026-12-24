@@ -81,9 +81,22 @@
     const grid = $("gallery-grid");
     grid.className = "gallery";
     grid.innerHTML = data.map((g) => `<img src="${esc(g.image_url)}" alt="${alt(g)}" loading="lazy">`).join("");
-    const strip = $("recent-strip");
-    strip.innerHTML = data.slice(0, 10).map((g) => `<img src="${esc(g.image_url)}" alt="${alt(g)}" loading="lazy">`).join("");
-    strip.classList.remove("hidden");
+  }
+
+  // Shop preview on the home page: a few products, with a button to the whole shop
+  async function loadShopPreview() {
+    let data;
+    try { data = await api("/api/products"); } catch (err) { console.error("Shop preview error:", err); return; }
+    if (!data || !data.length) return;
+    $("shop-preview-grid").innerHTML = data.slice(0, 4).map((p) => `
+      <a class="card" href="shop.html" style="color:inherit;text-decoration:none">
+        <div class="img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy">` : "&#129524;"}</div>
+        <div class="body">
+          <h3>${esc(p.name)}</h3>
+          <div class="meta"><span class="price">${money(p.price)}</span></div>
+        </div>
+      </a>`).join("");
+    $("shop-preview").classList.remove("hidden");
   }
 
   // The booking as a WhatsApp message, so the salon gets the details straight away
@@ -174,4 +187,5 @@
 
   loadServices();
   loadGallery();
+  loadShopPreview();
 })();
