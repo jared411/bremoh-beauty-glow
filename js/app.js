@@ -14,6 +14,18 @@
   const money = (n) => `${C.CURRENCY} ${Number(n).toLocaleString()}`;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  // Calls our own API (Neon database). Throws with the server's message on failure.
+  async function api(path, body) {
+    const opts = body
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      : { method: "GET" };
+    const r = await fetch(path, opts);
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* empty or non-JSON reply */ }
+    if (!r.ok) throw new Error((data && data.error) || "Request failed");
+    return data;
+  }
+
   // Contact links
   $("yr").textContent = new Date().getFullYear();
   const waUrl = `https://wa.me/${C.WHATSAPP}?text=${encodeURIComponent("Hello Bremoh Beauty Glow, I'd like to book an appointment.")}`;
@@ -26,21 +38,18 @@
   $("mail-link").href = `mailto:${C.EMAIL}`;
   $("mail-link").textContent = C.EMAIL;
 
-  // Date: no past dates
-  $("date").min = new Date().toISOString().split("T")[0];
-
-  if (C.SUPABASE_URL.includes("YOUR-PROJECT")) {
-    $("services-grid").innerHTML = '<p class="section-sub">Site not connected yet. Add your Supabase keys in js/config.js.</p>';
-    return;
-  }
-
-  const db = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+  // Booking dates cannot be in the past
+  const today = new Date();
+  today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+  $("date").min = today.toISOString().slice(0, 10);
 
   async function loadServices() {
-    const { data, error } = await db.from("services").select("*").eq("active", true).order("created_at");
-    if (error) {
-      console.error("Services error:", error);
-      $("services-grid").innerHTML = `<p class="section-sub">Could not load services. (${String(error.message || error).replace(/[<>&]/g, "")})</p>`;
+    let data;
+    try {
+      data = await api("/api/services");
+    } catch (err) {
+      console.error("Services error:", err);
+      $("services-grid").innerHTML = `<p class="section-sub">Could not load services. (${esc(err.message)})</p>`;
       return;
     }
     if (!data.length) { $("services-grid").innerHTML = '<p class="section-sub">Services coming soon.</p>'; return; }
@@ -52,29 +61,19 @@
           <h3>${esc(s.name)}</h3>
           <p>${esc(s.description)}</p>
           <div class="meta"><span class="price">${money(s.price)}</span><span>${s.duration_minutes} min</span></div>
-          <a href="#book" class="btn small" data-service="${s.id}" style="margin-top:12px">Book this</a>
+          <a href="#book" class="btn small" data-service="${esc(s.id)}" style="margin-top:12px">Book this</a>
         </div>
       </div>`).join("");
 
     $("service").innerHTML = '<option value="">Select a service</option>' +
-      data.map((s) => `<option value="${s.id}">${esc(s.name)} - ${money(s.price)}</option>`).join("");
+      data.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} - ${money(s.price)}</option>`).join("");
 
     document.querySelectorAll("[data-service]").forEach((b) =>
       b.addEventListener("click", () => { $("service").value = b.dataset.service; }));
   }
 
-  async function loadGallery() {
-    const { data } = await db.from("gallery").select("*").order("created_at", { ascending: false }).limit(12);
-    const g = $("gallery-grid");
-    // If the database has no gallery photos yet, keep the photos already on the page.
-    if (!data || !data.length) return;
-    g.innerHTML = data.map((i) => `<img src="${esc(i.image_url)}" alt="${esc(i.caption || "Bremoh Beauty Glow work")}" loading="lazy">`).join("");
-  }
-
-  // Booking dates cannot be in the past
-  const today = new Date();
-  today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
-  $("date").min = today.toISOString().slice(0, 10);
+  // The gallery is the fixed collage picture in index.html, so the database gallery is not loaded over it.
+  // (api("/api/gallery") is available if that is ever turned back on.)
 
   // The booking as a WhatsApp message, so the salon gets the details straight away
   function bookingText(d) {
@@ -119,32 +118,42 @@
       service_id: $("service").value,
       name: $("name").value.trim(),
       phone: $("phone").value.trim(),
-      email: $("email").value.trim() || null,
+      email: $("email").value.trim(),
       date: $("date").value,
       time: $("time").value,
-      notes: $("notes").value.trim() || null,
+      notes: $("notes").value.trim(),
     };
     const text = bookingText(d);
     msg.className = "msg";
     btn.disabled = true;
 
-    const { error } = await db.from("bookings").insert({
-      service_id: d.service_id,
-      customer_name: d.name,
-      phone: d.phone,
-      email: d.email,
-      booking_date: d.date,
-      booking_time: d.time,
-      notes: d.notes,
-      status: "pending"
-    });
+    let error = null;
+    try {
+      await api("/api/bookings", {
+        customer_name: d.name,
+        phone: d.phone,
+        email: d.email,
+        booking_date: d.date,
+        booking_time: d.time,
+        service_id: d.service_id,
+        notes: d.notes,
+        website: "" // honeypot, must stay empty
+      });
+    } catch (err) {
+      error = err;
+    }
 
     btn.disabled = false;
     if (error) {
-      // Never leave the customer stuck: send the request on WhatsApp instead
+      // Show a clear reason when the details are wrong; otherwise send the request on WhatsApp.
       console.error("Booking error:", error);
       msg.className = "msg err";
-      showWhatsApp(text, "Our booking system is busy right now. Tap below to send your request on WhatsApp.");
+      const clientProblem = /valid|choose|enter|Invalid|today/i.test(error.message);
+      if (clientProblem) {
+        msg.textContent = error.message;
+      } else {
+        showWhatsApp(text, "Our booking system is busy right now. Tap below to send your request on WhatsApp.");
+      }
     } else {
       msg.className = "msg ok";
       e.target.reset();
@@ -153,6 +162,4 @@
   });
 
   loadServices();
-  // The gallery is the fixed collage picture in index.html, so the database gallery is not loaded over it.
-  // loadGallery();
 })();

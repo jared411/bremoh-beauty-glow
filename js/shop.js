@@ -12,11 +12,17 @@
   try { cart = JSON.parse(localStorage.getItem("bbg_cart") || "{}") || {}; } catch (e) { cart = {}; }
   const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} };
 
-  if (C.SUPABASE_URL.includes("YOUR-PROJECT")) {
-    $("products-grid").innerHTML = '<p class="section-sub">Site not connected yet. Add your Supabase keys in js/config.js.</p>';
-    return;
+  // Calls our own API (Neon database). Throws with the server's message on failure.
+  async function api(path, body) {
+    const opts = body
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      : { method: "GET" };
+    const r = await fetch(path, opts);
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* empty or non-JSON reply */ }
+    if (!r.ok) throw new Error((data && data.error) || "Request failed");
+    return data;
   }
-  const db = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 
   // ----- Drawer -----
   const openCart = () => { $("cart").classList.remove("hidden"); $("cart-overlay").classList.remove("hidden"); };
@@ -27,8 +33,14 @@
 
   // ----- Products -----
   async function loadProducts() {
-    const { data, error } = await db.from("products").select("*").eq("active", true).order("created_at");
-    if (error) { $("products-grid").innerHTML = '<p class="section-sub">Could not load products.</p>'; return; }
+    let data;
+    try {
+      data = await api("/api/products");
+    } catch (err) {
+      console.error("Products error:", err);
+      $("products-grid").innerHTML = '<p class="section-sub">Could not load products.</p>';
+      return;
+    }
     products = data;
     if (!data.length) { $("products-grid").innerHTML = '<p class="section-sub">Products coming soon.</p>'; return; }
 
@@ -40,7 +52,7 @@
           <p>${esc(p.description)}</p>
           <div class="meta"><span class="price">${money(p.price)}</span>
             <span>${p.stock > 0 ? (p.stock <= 5 ? `Only ${p.stock} left` : "In stock") : "Sold out"}</span></div>
-          <button class="btn small" data-add="${p.id}" style="margin-top:12px" ${p.stock < 1 ? "disabled" : ""}>Add to cart</button>
+          <button class="btn small" data-add="${esc(p.id)}" style="margin-top:12px" ${p.stock < 1 ? "disabled" : ""}>Add to cart</button>
         </div>
       </div>`).join("");
     pruneCart();
@@ -84,9 +96,9 @@
       return `<div class="cart-line">
         <div><strong>${esc(p.name)}</strong><br><small>${money(p.price)}</small></div>
         <div class="qty">
-          <button type="button" data-dec="${id}" aria-label="Decrease">-</button>
+          <button type="button" data-dec="${esc(id)}" aria-label="Decrease">-</button>
           <span>${cart[id]}</span>
-          <button type="button" data-inc="${id}" aria-label="Increase">+</button>
+          <button type="button" data-inc="${esc(id)}" aria-label="Increase">+</button>
         </div>
       </div>`;
     }).join("");
@@ -105,7 +117,7 @@
     saveCart(); renderCart();
   });
 
-  // ----- Checkout (server calculates prices via place_order) -----
+  // ----- Checkout (the server works out prices and checks stock) -----
   $("checkout-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const msg = $("checkout-msg");
@@ -115,20 +127,28 @@
     if (!items.length) return;
     btn.disabled = true;
 
-    const { error } = await db.rpc("place_order", {
-      p_name: $("c-name").value,
-      p_phone: $("c-phone").value,
-      p_email: $("c-email").value,
-      p_address: $("c-address").value,
-      p_items: items
-    });
+    let error = null;
+    try {
+      await api("/api/orders", {
+        customer_name: $("c-name").value,
+        phone: $("c-phone").value,
+        email: $("c-email").value,
+        address: $("c-address").value,
+        items,
+        website: "" // honeypot, must stay empty
+      });
+    } catch (err) {
+      error = err;
+    }
 
     btn.disabled = false;
     if (error) {
       msg.className = "msg err";
       msg.textContent = /stock|unavailable/i.test(error.message)
         ? "Sorry, an item just went out of stock. Please review your cart."
-        : "Sorry, we could not place your order. Please check your details or contact us on WhatsApp.";
+        : /valid|enter|Invalid|empty|address|name/i.test(error.message)
+          ? error.message
+          : "Sorry, we could not place your order. Please check your details or contact us on WhatsApp.";
       loadProducts();
       return;
     }
