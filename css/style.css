@@ -135,3 +135,6 @@ td a{color:var(--lilac)}
    The clickable areas sit on the picture, so they shrink with it. */
 @media (max-width:699px){ .brand-hero{width:76%;margin:0 auto;border-radius:16px} }
 @media (min-width:700px){ .brand-hero{width:58%;margin:0 auto;border-radius:16px} }
+
+/* Phone: make the tap areas on the banner big enough to press with a thumb */
+@media (max-width:699px){ .hs-cta{min-height:44px} .hs-wa{min-width:44px;min-height:44px} }
