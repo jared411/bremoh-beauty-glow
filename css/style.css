@@ -139,3 +139,7 @@ td a{color:var(--lilac)}
 /* Phone: make the tap areas on the banner big enough to press with a thumb */
 @media (max-width:699px){ .hs-cta{min-height:44px} .hs-wa{min-width:44px;min-height:44px} }
 @media (max-width:699px){ .hs-wa{left:auto;right:1%} }
+
+/* Banner sizes: phone fills the width; desktop is narrower so it is shorter */
+@media (max-width:699px){ .brand-hero{width:100%;margin:0;border-radius:0} }
+@media (min-width:700px){ .brand-hero{width:100%;max-width:520px;margin:0 auto;border-radius:16px} }
