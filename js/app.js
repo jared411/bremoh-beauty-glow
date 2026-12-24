@@ -32,6 +32,7 @@
   $("wa-link").href = waUrl;
   $("wa-float").href = waUrl;
   $("hero-wa").href = waUrl;
+  if ($("hero-wa-desk")) $("hero-wa-desk").href = waUrl;
   $("mobile-wa").href = waUrl;
   $("tel-link").href = `tel:${C.PHONE_DISPLAY.replace(/\s/g, "")}`;
   $("tel-link").textContent = C.PHONE_DISPLAY;
