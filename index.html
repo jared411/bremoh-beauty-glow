@@ -19,19 +19,27 @@
 </head>
 <body>
 
-<!-- Hero design. The text and logo are part of the image; the transparent
-     links on top make the logo, menu, WhatsApp icon and button work. -->
-<section class="brand-hero" id="top">
-  <img src="assets/hero.webp" width="900" height="1080" fetchpriority="high" alt="Bremoh Beauty Glow. Professional nails, makeup and lashes, brought to your doorstep in Nairobi. Your beauty. Your glow. Our passion.">
-  <a class="hs hs-logo" href="#top" aria-label="Bremoh Beauty Glow, back to top"></a>
-  <a class="hs hs-home" href="#top" aria-label="Home"></a>
-  <a class="hs hs-services" href="#services" aria-label="Services"></a>
-  <a class="hs hs-gallery" href="#gallery" aria-label="Gallery"></a>
-  <a class="hs hs-about" href="#contact" aria-label="About us"></a>
-  <a class="hs hs-book" href="#book" aria-label="Book"></a>
-  <a class="hs hs-contact" href="#contact" aria-label="Contact"></a>
-  <a class="hs hs-wa" id="hero-wa" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"></a>
-  <a class="hs hs-cta" href="#book" aria-label="Book your appointment"></a>
+<!-- Top of the home page: logo, photo, headline and the two main buttons. -->
+<section class="new-top" id="top">
+  <div class="wrap">
+    <a class="logo-row hs-logo" href="#top" aria-label="Bremoh Beauty Glow, back to top">
+      <img src="assets/logo-bremoh.webp" alt="" width="54" height="54">
+      <span class="brand">Bremoh Beauty Glow</span>
+    </a>
+    <img class="photo" src="assets/banner-photo.webp" width="360" height="720" fetchpriority="high" alt="Glam makeup by Bremoh Beauty Glow">
+    <h1>Your beauty. Your glow.</h1>
+    <p>Professional nails, makeup and lashes, brought to your doorstep in Nairobi.</p>
+    <div class="actions">
+      <a class="btn" href="#book">Book an appointment</a>
+      <a class="btn outline" id="hero-wa" target="_blank" rel="noopener">Chat on WhatsApp</a>
+    </div>
+    <nav class="top-links" aria-label="Main">
+      <a href="#services">Services</a>
+      <a href="#gallery">Our Work</a>
+      <a href="shop.html">Shop</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </div>
 </section>
 
 <section id="services">
