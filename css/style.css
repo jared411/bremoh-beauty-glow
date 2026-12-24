@@ -138,3 +138,4 @@ td a{color:var(--lilac)}
 
 /* Phone: make the tap areas on the banner big enough to press with a thumb */
 @media (max-width:699px){ .hs-cta{min-height:44px} .hs-wa{min-width:44px;min-height:44px} }
+@media (max-width:699px){ .hs-wa{left:auto;right:1%} }
