@@ -72,8 +72,19 @@
       b.addEventListener("click", () => { $("service").value = b.dataset.service; }));
   }
 
-  // The gallery is the fixed collage picture in index.html, so the database gallery is not loaded over it.
-  // (api("/api/gallery") is available if that is ever turned back on.)
+  // Our Work: show uploaded photos when there are some; otherwise keep the fixed collage picture.
+  async function loadGallery() {
+    let data;
+    try { data = await api("/api/gallery"); } catch (err) { console.error("Gallery error:", err); return; }
+    if (!data || !data.length) return;
+    const alt = (g) => esc(g.caption || "Bremoh Beauty Glow work");
+    const grid = $("gallery-grid");
+    grid.className = "gallery";
+    grid.innerHTML = data.map((g) => `<img src="${esc(g.image_url)}" alt="${alt(g)}" loading="lazy">`).join("");
+    const strip = $("recent-strip");
+    strip.innerHTML = data.slice(0, 10).map((g) => `<img src="${esc(g.image_url)}" alt="${alt(g)}" loading="lazy">`).join("");
+    strip.classList.remove("hidden");
+  }
 
   // The booking as a WhatsApp message, so the salon gets the details straight away
   function bookingText(d) {
@@ -162,4 +173,5 @@
   });
 
   loadServices();
+  loadGallery();
 })();
